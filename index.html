@@ -137,6 +137,9 @@ textarea {
   padding: 6px 12px; border-radius: 999px; cursor: pointer;
 }
 .seg button[aria-checked="true"] { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
+.gender-row { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; min-width: 0; }
+.gender-label { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.seg.small button { font-size: 13px; padding: 5px 11px; white-space: nowrap; }
 .primary {
   margin-left: auto;
   font: inherit; font-weight: 600; font-size: 15px;
@@ -313,6 +316,14 @@ textarea {
       <button type="button" class="langbtn" id="targetBtn" aria-haspopup="dialog" aria-label="Hedef dil"><span id="targetLbl">Türkçe</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <select id="target" aria-label="Hedef dil" hidden></select>
     </div>
+    <div class="gender-row">
+      <span class="gender-label">Karşımdaki</span>
+      <div class="seg small" role="radiogroup" aria-label="Karşımdaki kişinin cinsiyeti" id="peerSeg">
+        <button type="button" role="radio" data-g="" aria-checked="true">Belirtme</button>
+        <button type="button" role="radio" data-g="m" aria-checked="false">Erkek</button>
+        <button type="button" role="radio" data-g="f" aria-checked="false">Kadın</button>
+      </div>
+    </div>
     <textarea id="src" rows="5" placeholder="Çevrilecek metni yaz veya yapıştır"></textarea>
     <div class="tools">
       <button type="button" class="ghost auto" id="autoBtn" aria-pressed="true">Canlı</button>
@@ -340,6 +351,14 @@ textarea {
   <details class="settings" id="settings">
     <summary>Ayarlar <span class="state" id="keyState"></span></summary>
     <div class="body">
+      <label class="field" for="meGender">Ben
+        <select id="meGender">
+          <option value="">Belirtme</option>
+          <option value="m">Erkek</option>
+          <option value="f">Kadın</option>
+        </select>
+      </label>
+      <span class="hint">İspanyolca, Fransızca, Arapça, Rusça gibi dillerde sıfatlar ve fiiller konuşanın ve karşıdakinin cinsiyetine göre değişir. Karşındaki kişiyi ana ekrandan seçersin.</span>
       <label class="field" for="styleSel">Çeviri tarzı
         <select id="styleSel">
           <option value="faithful">Eksiksiz (hiçbir şey atlanmaz)</option>
@@ -394,7 +413,7 @@ textarea {
     <ul id="hist"></ul>
     <p class="empty" id="histEmpty">Yaptığın çeviriler burada birikir. Birine dokununca tekrar açılır.</p>
   </section>
-  <p class="version">Sürüm 22</p>
+  <p class="version">Sürüm 23</p>
 </main>
 
 <div class="sheet-wrap" id="langSheet" hidden>
@@ -453,7 +472,7 @@ textarea {
   const prefs = {
     target: "Türkçe", fallback: "İngilizce", quality: "balanced", auto: true, theme: "auto",
     apiKey: "", modelBalanced: DEFAULT_MODELS.balanced, modelQuick: DEFAULT_MODELS.quick,
-    style: "faithful", provider: "gemini", groqKey: "", groqBalanced: "openai/gpt-oss-120b", groqQuick: "openai/gpt-oss-20b"
+    meGender: "", peerGender: "", style: "faithful", provider: "gemini", groqKey: "", groqBalanced: "openai/gpt-oss-120b", groqQuick: "openai/gpt-oss-20b"
   };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem("cevirmen.prefs") || "{}")); } catch (e) {}
   // Eski varsayilan Gemini modellerini yenileriyle degistir (elle yazilanlara dokunma)
@@ -594,6 +613,27 @@ textarea {
     keyState.textContent = name + (hasKey() ? " · anahtar kayıtlı" : " · anahtar gerekli");
     groqBox.hidden = prefs.provider !== "groq";
   }
+  // Cinsiyet: ben (ayarlarda) ve karsimdaki (ana ekranda)
+  const meGenderSel = $("meGender");
+  const peerBtns = [...document.querySelectorAll("#peerSeg button")];
+  const GENDERS = ["", "m", "f"];
+  meGenderSel.value = GENDERS.includes(prefs.meGender) ? prefs.meGender : "";
+  function updatePeerSeg() {
+    peerBtns.forEach((b) => b.setAttribute("aria-checked", String(b.dataset.g === (prefs.peerGender || ""))));
+  }
+  function retranslateIfShown() {
+    lastKey = "";
+    if (src.value.trim() && resultEl.querySelector(".main-tr")) translate();
+  }
+  meGenderSel.onchange = () => { prefs.meGender = meGenderSel.value; savePrefs(); retranslateIfShown(); };
+  peerBtns.forEach((b) => b.onclick = () => {
+    prefs.peerGender = b.dataset.g;
+    savePrefs();
+    updatePeerSeg();
+    retranslateIfShown();
+  });
+  updatePeerSeg();
+
   const styleSel = $("styleSel");
   styleSel.value = prefs.style === "natural" ? "natural" : "faithful";
   styleSel.onchange = () => { prefs.style = styleSel.value; savePrefs(); lastKey = ""; scheduleAuto(); };
@@ -783,6 +823,7 @@ textarea {
       retryNote ? "" : null,
       retryNote || null,
       "",
+      ...genderLines(target),
       "Reply with only this JSON object and nothing else:",
       "{\"detected_language\": \"...\", \"target_language\": \"<output language>\", \"translation\": \"...\", \"alternatives\": [{\"text\": \"...\", \"note_tr\": \"...\"}]}",
       "Write the keys in exactly this order.",
@@ -800,6 +841,23 @@ textarea {
     if (n && TR_HINT.test(n)) return n;
     const defaults = prefs.style === "natural" ? ["Daha resmi", "Daha günlük, samimi"] : ["Daha günlük, konuşma dili", "Orijinal yapıya daha yakın"];
     return defaults[i] || "";
+  }
+
+  // Cinsiyet uyumu icin talimat (sadece en az biri secildiyse)
+  function genderLines(target) {
+    const name = { m: "male", f: "female" };
+    const me = name[prefs.meGender], peer = name[prefs.peerGender];
+    if (!me && !peer) return [];
+    return [
+      "Grammatical gender (for languages that mark it, e.g. Spanish, French, Italian, Portuguese, Arabic, Persian forms of address, Russian, Ukrainian, Greek):",
+      "- The app user is " + (me || "of unspecified gender") + ". The person they are talking to is " + (peer || "of unspecified gender") + ".",
+      "- If the source text is written in " + target + ", it is the app user's own message: the app user is the speaker (\"I\") and the other person is addressed (\"you\").",
+      "  Otherwise the text comes from the other person: the other person is the speaker and the app user is addressed.",
+      "- Apply correct gender agreement for the speaker and the addressee in adjectives, participles, past-tense verbs, pronouns, verb forms and forms of address",
+      "  (e.g. Spanish \"estoy cansado/cansada\", \"¿estás listo/lista?\"; Russian \"я устал/устала\"; Arabic masculine/feminine \"you\").",
+      "- If a gender is unspecified, infer it from the text if possible, otherwise use the most natural default.",
+      ""
+    ];
   }
 
   // Eksik ceviri kontrolu: cumle sayisi ya da uzunluk belirgin sekilde azaldiysa
@@ -1141,7 +1199,7 @@ textarea {
       return;
     }
     const target = targetSel.value, fallback = fallbackSel.value;
-    const key = text + "\u0000" + target + "\u0000" + fallback + "\u0000" + prefs.quality + "\u0000" + prefs.provider + "\u0000" + (prefs.style || "faithful");
+    const key = text + "\u0000" + target + "\u0000" + fallback + "\u0000" + prefs.quality + "\u0000" + prefs.provider + "\u0000" + (prefs.style || "faithful") + "\u0000" + (prefs.meGender || "") + (prefs.peerGender || "");
     if (isAuto && key === lastKey) return;
 
     // Devam eden istegi iptal et, yenisini baslat
