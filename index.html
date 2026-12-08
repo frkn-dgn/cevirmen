@@ -394,7 +394,7 @@ textarea {
     <ul id="hist"></ul>
     <p class="empty" id="histEmpty">Yaptığın çeviriler burada birikir. Birine dokununca tekrar açılır.</p>
   </section>
-  <p class="version">Sürüm 20</p>
+  <p class="version">Sürüm 21</p>
 </main>
 
 <div class="sheet-wrap" id="langSheet" hidden>
@@ -680,16 +680,6 @@ textarea {
     }
   }
 
-  // Ilk acilista ne yaptigini gosteren ornek
-  if (!POPUP) renderResult({
-    detected_language: "İngilizce",
-    target_language: "Türkçe",
-    translation: "Bardaktan boşanırcasına yağmur yağıyor.",
-    alternatives: [
-      { text: "Şakır şakır yağmur yağıyor.", note: "Daha günlük, konuşma dili" },
-      { text: "Çok şiddetli yağmur yağıyor.", note: "Deyimsiz, düz anlatım" }
-    ]
-  }, "It's raining cats and dogs.", { example: true });
 
   // ---------- Gecmis (tarayicida) ----------
   let history = [];
